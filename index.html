@@ -1,0 +1,67 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><title>Haxball 3D</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{margin:0;overflow:hidden;background:#111;font:14px system-ui,sans-serif;color:#fff}
+#ui{position:fixed;top:0;left:0;right:0;pointer-events:none}#sc{text-align:center;font-size:28px;font-weight:700;text-shadow:0 2px 4px #000;padding:6px}
+.pn{position:fixed;background:#000b;border-radius:8px;padding:8px;pointer-events:auto;font-size:13px}
+#pl{top:50px;left:8px;min-width:170px}#ch{bottom:8px;left:8px;width:300px}#lg{height:110px;overflow:auto}
+#ad{top:50px;right:8px;width:260px;display:none}input,textarea,select,button{font:inherit;margin:2px 0;border-radius:4px;border:0;padding:4px}
+button{cursor:pointer;background:#3a7;color:#fff}textarea{width:96%;height:90px;font:11px monospace}.r{color:#f66}.b{color:#6af}
+#ls{position:fixed;inset:0;background:#000d;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px}</style></head><body>
+<div id="ls"><h1>⚽ Haxball 3D</h1><input id="nm" placeholder="Seu nome" maxlength="16"><button onclick="go()">Entrar</button><small>WASD/Setas = mover · Espaço/X = chutar</small></div>
+<div id="ui"><div id="sc"></div></div>
+<div class="pn" id="pl"></div>
+<div class="pn" id="ch"><div id="lg"></div><input id="ci" placeholder="Chat (Enter) · /admin senha" style="width:94%"></div>
+<div class="pn" id="ad"><b>⭐ Admin</b><br><select id="ms"></select><button onclick="sm()">Trocar mapa</button><br>
+<textarea id="mj">{"name":"Meu Mapa","w":900,"h":450,"goal":160,"obs":[{"x":450,"y":225,"r":30}]}</textarea><button onclick="cm()">Carregar mapa JSON</button><br>
+Gols <input id="ls1" type="number" value="3" style="width:45px"> Tempo(s) <input id="lt" type="number" value="300" style="width:55px"><button onclick="lm()">OK</button><br><button onclick="S({t:'restart'})">Reiniciar</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+let ws,me,map,pls=[],snap=null,ent={},isAdm=false,K={};const $=i=>document.getElementById(i),S=o=>ws.send(JSON.stringify(o)),SC=0.05;
+const sc=new THREE.Scene();sc.background=new THREE.Color(0x1a2a1a);const cam=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,500);
+const rd=new THREE.WebGLRenderer({antialias:true});rd.setSize(innerWidth,innerHeight);rd.shadowMap.enabled=true;document.body.prepend(rd.domElement);
+sc.add(new THREE.AmbientLight(0xffffff,.6));const dl=new THREE.DirectionalLight(0xffffff,.7);dl.position.set(10,40,10);dl.castShadow=true;sc.add(dl);
+let fg=new THREE.Group();sc.add(fg);const W=(x,y)=>[(x-map.w/2)*SC,(y-map.h/2)*SC];
+function sph(r,c){const m=new THREE.Mesh(new THREE.SphereGeometry(r*SC,24,16),new THREE.MeshStandardMaterial({color:c}));m.castShadow=true;return m}
+const ball=sph(10,0xffffff);sc.add(ball);
+function build(){sc.remove(fg);fg=new THREE.Group();sc.add(fg);const w=map.w*SC,h=map.h*SC;
+const g=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({color:0x2e7d32}));g.rotation.x=-Math.PI/2;g.receiveShadow=true;fg.add(g);
+const wm=new THREE.MeshStandardMaterial({color:0xddddcc});const wall=(a,b,c,d)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(a,1.2,b),wm);m.position.set(c,.6,d);fg.add(m)};
+const gh=map.goal*SC;const sh=(h-gh)/2;
+wall(w,.6,0,-h/2);wall(w,.6,0,h/2);[-1,1].forEach(s=>{wall(.6,sh,s*w/2,-h/2+sh/2);wall(.6,sh,s*w/2,h/2-sh/2)});
+const pm=new THREE.MeshStandardMaterial({color:0xffee00});[-1,1].forEach(sx=>[-1,1].forEach(sy=>{const p=new THREE.Mesh(new THREE.CylinderGeometry(.5,.5,1.6,12),pm);p.position.set(sx*w/2,.8,sy*gh/2);fg.add(p)}));
+const mid=new THREE.Mesh(new THREE.PlaneGeometry(.2,h),new THREE.MeshBasicMaterial({color:0xffffff}));mid.rotation.x=-Math.PI/2;mid.position.y=.02;fg.add(mid);
+const ring=new THREE.Mesh(new THREE.RingGeometry(h*.2,h*.2+.2,48),new THREE.MeshBasicMaterial({color:0xffffff}));ring.rotation.x=-Math.PI/2;ring.position.y=.02;fg.add(ring);
+map.obs.forEach(o=>{const c=new THREE.Mesh(new THREE.CylinderGeometry(o.r*SC,o.r*SC,1.4,24),new THREE.MeshStandardMaterial({color:0xaa44cc}));const[x,z]=W(o.x,o.y);c.position.set(x,.7,z);c.castShadow=true;fg.add(c)})}
+function label(t){const c=document.createElement('canvas');c.width=256;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 36px sans-serif';x.textAlign='center';x.strokeStyle='#000';x.lineWidth=5;x.strokeText(t,128,44);x.fillText(t,128,44);
+const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c)}));s.scale.set(4,1,1);s.position.y=2.2;return s}
+function go(){const n=$('nm').value.trim();ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host);
+ws.onopen=()=>{if(n)S({t:'name',n});$('ls').style.display='none'};
+ws.onmessage=e=>{const m=JSON.parse(e.data);
+if(m.t==='hi'){me=m.id;map=m.map;build();$('ms').innerHTML=Object.entries(m.maps).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}
+else if(m.t==='map'){map=m.map;build()}
+else if(m.t==='s')snap=m;
+else if(m.t==='msg'){const l=$('lg');l.innerHTML+=`<div>${m.m.replace(/</g,'&lt;')}</div>`;l.scrollTop=1e9}
+else if(m.t==='adm'){isAdm=true;$('ad').style.display='block';rl()}
+else if(m.t==='pl'){pls=m.l;rl()}};ws.onclose=()=>{$('ls').style.display='flex';$('ls').innerHTML='<h2>Desconectado</h2><button onclick=location.reload()>Reconectar</button>'}}
+function rl(){$('pl').innerHTML='<button onclick="tm(0)">Espectar</button><button onclick="tm(1)" style="background:#c33">Vermelho</button><button onclick="tm(2)" style="background:#36c">Azul</button><hr>'+
+pls.map(p=>`<div class="${p.team==1?'r':p.team==2?'b':''}">${p.adm?'⭐':''}${p.n.replace(/</g,'&lt;')}${isAdm&&p.id!=me?` <a href="#" onclick="S({t:'team',id:${p.id},team:1})">🔴</a><a href="#" onclick="S({t:'team',id:${p.id},team:2})">🔵</a><a href="#" onclick="S({t:'team',id:${p.id},team:0})">👁</a><a href="#" onclick="S({t:'kick',id:${p.id}})">🚫</a>`:''}</div>`).join('')}
+const tm=t=>S({t:'team',team:t,id:me,self:1});
+const sm=()=>S({t:'map',key:$('ms').value});
+function cm(){try{S({t:'map',map:JSON.parse($('mj').value)})}catch(e){alert('JSON inválido')}}
+const lm=()=>S({t:'lim',score:$('ls1').value,time:$('lt').value});
+$('ci').onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){const v=e.target.value;e.target.value='';if(v.startsWith('/admin '))S({t:'auth',pass:v.slice(7)});else if(v)S({t:'chat',m:v});e.target.blur()}};
+['nm','mj','ls1','lt'].forEach(i=>$(i).onkeydown=e=>e.stopPropagation());
+let last='';function inp(){if(!ws||ws.readyState!==1)return;const x=(K.d||K.ArrowRight?1:0)-(K.a||K.ArrowLeft?1:0),y=(K.s||K.ArrowDown?1:0)-(K.w||K.ArrowUp?1:0),k=K[' ']||K.x?1:0,j=[x,y,k]+'';if(j!==last){last=j;S({t:'in',x,y,k})}}
+onkeydown=e=>{K[e.key.toLowerCase()]=1;K[e.key]=1;if(e.key==='Enter')$('ci').focus();inp()};onkeyup=e=>{K[e.key.toLowerCase()]=0;K[e.key]=0;inp()};
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();rd.setSize(innerWidth,innerHeight)};
+let cx=0,cz=0;(function loop(){requestAnimationFrame(loop);if(snap&&map){const s=snap,np={};
+s.p.forEach(([id,x,y,t])=>{let e=ent[id];if(!e){const pl=pls.find(q=>q.id===id);e=ent[id]=sph(15,t==1?0xe53935:0x1e88e5);e.add(label(pl?pl.n:'?'));e.userData.t=t;sc.add(e)}
+if(e.userData.t!==t){e.material.color.set(t==1?0xe53935:0x1e88e5);e.userData.t=t}
+const[wx,wz]=W(x,y);e.position.x+=(wx-e.position.x)*.5;e.position.z+=(wz-e.position.z)*.5;e.position.y=.75;np[id]=1});
+for(const id in ent)if(!np[id]){sc.remove(ent[id]);delete ent[id]}
+const[bx,bz]=W(s.b[0],s.b[1]);ball.position.x+=(bx-ball.position.x)*.6;ball.position.z+=(bz-ball.position.z)*.6;ball.position.y=.5;
+const rem=Math.max(0,s.lim-s.time);$('sc').innerHTML=`<span class="r">${s.sc[0]}</span> : <span class="b">${s.sc[1]}</span> &nbsp; ${Math.floor(rem/60)}:${String(rem%60).padStart(2,'0')}`;
+const me3=ent[me];const tx=me3?me3.position.x*.3+ball.position.x*.7:ball.position.x,tz=me3?me3.position.z*.3+ball.position.z*.7:ball.position.z;cx+=(tx-cx)*.08;cz+=(tz-cz)*.08;
+cam.position.set(cx*.6,map.h*SC*1.0+8,cz*.6+map.h*SC*.7);cam.lookAt(cx*.7,0,cz*.7)}
+rd.render(sc,cam)})();
+</script></body></html>
